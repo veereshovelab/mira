@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WorkElate Shuttle Console</title>
+  <meta name="description" content="Deterministic shuttle dispatch and guardrail audit console for Tamarind Works.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Mono:wght@400;500&family=Host+Grotesk:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/tokens.css">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div>
+        <h1 class="topbar__title">WorkElate Shuttle Console</h1>
+        <p class="topbar__sub">Tamarind Works morning dispatch on Monday 14 December 2026, resolved deterministically across 10,000 staff records.</p>
+      </div>
+      <dl class="telemetry-bar">
+        <div class="telemetry-bar__item">
+          <dt>10k index build</dt>
+          <dd id="perf-readout">Pending</dd>
+        </div>
+        <div class="telemetry-bar__item">
+          <dt>Evaluation clock</dt>
+          <dd id="clock-readout">09:00 IST</dd>
+        </div>
+        <div class="telemetry-bar__item">
+          <dt>Engine mode</dt>
+          <dd>Deterministic</dd>
+        </div>
+      </dl>
+    </header>
+
+    <main>
+      <section class="console-surface" aria-label="Shuttle depot controls and 3D simulation">
+        <div class="console-band">
+          <div class="toolbar-row">
+            <div class="toolbar-group" id="time-buttons" role="group" aria-label="Clock time selector">
+              <span class="toolbar-label">Shift clock</span>
+              <button type="button" class="btn" data-time="08:43" onclick="setTime('08:43')">08:43 Baseline</button>
+              <button type="button" class="btn" data-time="08:52" onclick="setTime('08:52')">08:52 Sheet only</button>
+              <button type="button" class="btn" data-time="08:53" onclick="setTime('08:53')">08:53 Both agree</button>
+              <button type="button" class="btn" data-time="08:54" onclick="setTime('08:54')">08:54 Forgotten</button>
+              <button type="button" class="btn btn--selected" data-time="09:00" onclick="setTime('09:00')">09:00 Gate 4</button>
+              <button type="button" class="btn" data-time="09:03" onclick="setTime('09:03')">09:03 Final</button>
+            </div>
+            <div class="toolbar-group" role="group" aria-label="3D camera controls">
+              <button type="button" class="btn" onclick="setCam(0.58, 0.52, 480)">Isometric</button>
+              <button type="button" class="btn" onclick="setCam(0.0, 1.52, 500)">Overhead</button>
+              <button type="button" class="btn" onclick="setCam(-0.45, 0.42, 420)">Gate 7</button>
+              <button type="button" class="btn btn--selected" id="orbit-3d-btn" onclick="toggleOrbit3D()">Orbit 360°</button>
+              <button type="button" class="btn" id="pause-3d-btn" onclick="togglePause3D()">Pause 3D</button>
+            </div>
+          </div>
+
+          <div class="toolbar-row toolbar-divider">
+            <div class="toolbar-group" role="group" aria-label="Live dispatch event simulation">
+              <span class="toolbar-label">Live R017 events</span>
+              <button type="button" class="btn" onclick="simAction('dup')">Replay duplicate</button>
+              <button type="button" class="btn" id="move9-btn" onclick="simAction('move9')">Move R017 to Gate 9</button>
+              <button type="button" class="btn" id="confirm9-btn" onclick="simAction('confirm9')" disabled>Confirm Gate 9</button>
+              <button type="button" class="btn" onclick="simAction('reset')">Reset dataset</button>
+            </div>
+            <span class="status-note" id="sim-status" role="status" aria-live="polite">Original dataset active.</span>
+          </div>
+        </div>
+
+        <div class="console-band console-band--deep">
+          <canvas id="scene3d" tabindex="0" aria-label="Interactive 3D shuttle depot. Use arrow keys to orbit and plus or minus to zoom." aria-describedby="hud-scene-hint"></canvas>
+          <div class="stage-hud">
+            <p class="stage-hud__caption" id="hud-scene-sub">Loading 3D depot state…</p>
+            <span class="stage-hud__hint" id="hud-scene-hint">Drag or swipe to orbit · scroll or use +/− to zoom · arrow keys to orbit</span>
+          </div>
+        </div>
+
+        <div class="rider-split" id="cards">
+          <div class="rider-pane">
+            <div class="rider-head">
+              <h2 class="rider-head__name">Mira Sen</h2>
+              <span class="rider-head__login">mira.sen@tamarind.example</span>
+            </div>
+            <p class="verdict-line">Loading rider evaluation…</p>
+          </div>
+          <div class="rider-pane">
+            <div class="rider-head">
+              <h2 class="rider-head__name">Robin Kaur</h2>
+              <span class="rider-head__login">robin.kaur.f8a80e2@tamarind.example</span>
+            </div>
+            <p class="verdict-line">Loading rider evaluation…</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="console-surface" aria-label="Custom employee guardrail inspector">
+        <div class="console-band">
+          <h2 class="inspector-head">Guardrail inspector</h2>
+          <form class="inspector-form" onsubmit="event.preventDefault(); lookupCustom();">
+            <label class="field-label" for="custom-login">Employee login</label>
+            <input class="field-input" type="text" id="custom-login" name="login" value="mira.sen@tamarind.example" autocomplete="off">
+            <button type="submit" class="btn btn--primary">Evaluate</button>
+            <button type="button" class="btn" onclick="testFailClosed('unknown@tamarind.example')">Unknown login</button>
+            <button type="button" class="btn" onclick="testFailClosed('badge.009297@old.example')">Expired alias</button>
+          </form>
+        </div>
+        <div class="rider-split">
+          <div class="rider-pane" id="custom-summary">
+            <p class="verdict-line">Select Evaluate to inspect all four guardrails for any login.</p>
+          </div>
+          <pre class="json-pane" id="custom-json">{}</pre>
+        </div>
+      </section>
+
+      <noscript>
+        <p class="noscript-note">JavaScript is turned off. Run python3 starter.py data/10000/shuttle in your terminal to inspect full JSONL outputs.</p>
+      </noscript>
+    </main>
+  </div>
+
+<script>
+const canvas = document.getElementById("scene3d");
+const ctx = canvas.getContext("2d");
+
+let cam = { yaw: 0.58, pitch: 0.52, dist: 480 };
+let drag = null;
+let paused3D = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+let autoOrbit = !paused3D;
+let currentTime = "09:00";
+
+function setCam(yaw, pitch, dist) {
+  cam.yaw = yaw;
+  cam.pitch = pitch;
+  cam.dist = dist;
+  if (paused3D) renderFrame();
+}
+
+function toggleOrbit3D() {
+  autoOrbit = !autoOrbit;
+  document.getElementById("orbit-3d-btn").classList.toggle("btn--selected", autoOrbit);
+  if (autoOrbit && paused3D) togglePause3D();
+}
+
+function togglePause3D() {
+  paused3D = !paused3D;
+  document.getElementById("pause-3d-btn").textContent = paused3D ? "Resume 3D" : "Pause 3D";
+  if (paused3D) {
+    autoOrbit = false;
+    document.getElementById("orbit-3d-btn").classList.remove("btn--selected");
+  }
+  if (!paused3D) requestAnimationFrame(renderLoop);
+}
+
+if (paused3D) {
+  document.getElementById("pause-3d-btn").textContent = "Resume 3D";
+  document.getElementById("orbit-3d-btn").classList.remove("btn--selected");
+}
+
+canvas.addEventListener("mousedown", (e) => {
+  autoOrbit = false;
+  document.getElementById("orbit-3d-btn").classList.remove("btn--selected");
+  drag = { x: e.clientX, y: e.clientY, yaw: cam.yaw, pitch: cam.pitch };
+});
+canvas.addEventListener("pointerdown", (e) => {
+  if (e.pointerType === "mouse") return;
+  autoOrbit = false;
+  document.getElementById("orbit-3d-btn").classList.remove("btn--selected");
+  canvas.setPointerCapture(e.pointerId);
+  drag = { x: e.clientX, y: e.clientY, yaw: cam.yaw, pitch: cam.pitch };
+});
+canvas.addEventListener("pointermove", (e) => {
+  if (!drag || e.pointerType === "mouse") return;
+  cam.yaw = drag.yaw - (e.clientX - drag.x) * 0.0065;
+  cam.pitch = Math.max(0.14, Math.min(1.55, drag.pitch + (e.clientY - drag.y) * 0.0055));
+  if (paused3D || document.hidden) renderFrame();
+});
+canvas.addEventListener("pointerup", (e) => {
+  if (e.pointerType !== "mouse") drag = null;
+});
+canvas.addEventListener("keydown", (e) => {
+  const step = 0.12;
+  if (e.key === "ArrowLeft") cam.yaw += step;
+  else if (e.key === "ArrowRight") cam.yaw -= step;
+  else if (e.key === "ArrowUp") cam.pitch = Math.min(1.55, cam.pitch + step);
+  else if (e.key === "ArrowDown") cam.pitch = Math.max(0.14, cam.pitch - step);
+  else if (e.key === "+" || e.key === "=") cam.dist = Math.max(250, cam.dist - 35);
+  else if (e.key === "-") cam.dist = Math.min(780, cam.dist + 35);
+  else return;
+  e.preventDefault();
+  renderFrame();
+});
+window.addEventListener("mouseup", () => { drag = null; });
+window.addEventListener("mousemove", (e) => {
+  if (!drag) return;
+  cam.yaw = drag.yaw - (e.clientX - drag.x) * 0.0065;
+  cam.pitch = Math.max(0.14, Math.min(1.55, drag.pitch + (e.clientY - drag.y) * 0.0055));
+  if (paused3D) renderFrame();
+});
+canvas.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  cam.dist = Math.max(250, Math.min(780, cam.dist + e.deltaY * 0.4));
+  if (paused3D) renderFrame();
+}, { passive: false });
+
+function resizeCanvas() {
+  const dpr = window.devicePixelRatio || 1;
+  const rect = canvas.getBoundingClientRect();
+  canvas.width = Math.round(rect.width * dpr);
+  canvas.height = Math.round(rect.height * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (paused3D) renderFrame();
+}
+window.addEventListener("resize", resizeCanvas);
+resizeCanvas();
+
+function getCamPos() {
+  const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
+  const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+  return { x: cam.dist * cp * sy, y: cam.dist * sp, z: cam.dist * cp * cy };
+}
+
+function project(p) {
+  const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
+  const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+  const x1 = p.x * cy - p.z * sy;
+  const z1 = p.x * sy + p.z * cy;
+  const yCam = p.y * cp - z1 * sp;
+  const depth = cam.dist - (p.y * sp + z1 * cp);
+  if (depth < 20) return null;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  const fov = 560;
+  return { x: w * 0.5 + (x1 * fov) / depth, y: h * 0.54 - (yCam * fov) / depth, z: depth };
+}
+
+function makeBoxFaces(cx, cy, cz, sx, sy, sz, colors) {
+  const hx = sx * 0.5, hy = sy * 0.5, hz = sz * 0.5;
+  const camPos = getCamPos();
+  const v = [
+    { x: cx - hx, y: cy - hy, z: cz - hz }, { x: cx + hx, y: cy - hy, z: cz - hz },
+    { x: cx + hx, y: cy + hy, z: cz - hz }, { x: cx - hx, y: cy + hy, z: cz - hz },
+    { x: cx - hx, y: cy - hy, z: cz + hz }, { x: cx + hx, y: cy - hy, z: cz + hz },
+    { x: cx + hx, y: cy + hy, z: cz + hz }, { x: cx - hx, y: cy + hy, z: cz + hz }
+  ];
+  const quads = [
+    [3, 2, 6, 7, colors.top,   { x: 0, y: 1, z: 0 },  { x: cx, y: cy + hy, z: cz }],
+    [0, 1, 2, 3, colors.side,  { x: 0, y: 0, z: -1 }, { x: cx, y: cy, z: cz - hz }],
+    [4, 5, 6, 7, colors.front, { x: 0, y: 0, z: 1 },  { x: cx, y: cy, z: cz + hz }],
+    [0, 3, 7, 4, colors.left,  { x: -1, y: 0, z: 0 }, { x: cx - hx, y: cy, z: cz }],
+    [1, 2, 6, 5, colors.right, { x: 1, y: 0, z: 0 },  { x: cx + hx, y: cy, z: cz }]
+  ];
+  const out = [];
+  for (const [a, b, c, d, col, n, fc] of quads) {
+    const vx = camPos.x - fc.x, vy = camPos.y - fc.y, vz = camPos.z - fc.z;
+    if (vx * n.x + vy * n.y + vz * n.z <= 0) continue;
+    const pts = [project(v[a]), project(v[b]), project(v[c]), project(v[d])];
+    if (pts.some((p) => !p)) continue;
+    const depth = (pts[0].z + pts[1].z + pts[2].z + pts[3].z) * 0.25;
+    out.push({ type: "poly", pts, col, depth, stroke: colors.stroke || "oklch(13.5% 0.007 250)" });
+  }
+  return out;
+}
+
+function makeLine(a, b, col, width = 2, dashed = false) {
+  const pa = project(a), pb = project(b);
+  if (!pa || !pb) return null;
+  return { type: "line", pa, pb, col, width, dashed, depth: (pa.z + pb.z) * 0.5 };
+}
+
+function makeLabel(p, text, sub, borderCol) {
+  const pp = project(p);
+  if (!pp) return null;
+  return { type: "label", pp, text, sub, borderCol, depth: pp.z - 5 };
+}
+
+// Console theme palette resolved for 2D canvas drawing:
+// Graphite ground, Amber for people/current step, Cool blue for instruments/vehicles, Ok/Hold for consensus
+const C = {
+  grid: "oklch(31% 0.01 250)",
+  walk: "oklch(77% 0.12 245)",
+  walkAlt: "oklch(42% 0.012 250)",
+  pillar: "oklch(26% 0.01 250)",
+  pillarTop: "oklch(35% 0.01 250)",
+  busCool: "oklch(58% 0.11 245)",
+  busCoolTop: "oklch(72% 0.11 245)",
+  busPerson: "oklch(72% 0.14 80)",
+  busPersonTop: "oklch(82% 0.15 80)",
+  cabin: "oklch(17% 0.008 250)",
+  ok: "oklch(76% 0.15 150)",
+  okDark: "oklch(32% 0.06 150)",
+  amber: "oklch(82% 0.15 80)",
+  amberDark: "oklch(38% 0.08 80)",
+  muted: "oklch(55% 0.01 250)",
+  panelBg: "oklch(17% 0.008 250)",
+  ink: "oklch(95% 0.005 250)"
+};
+
+let world = {
+  r017Bus: { x: -82, z: -98, targetX: -82, targetZ: -98, status: "pass", gate: 4 },
+  r070Bus: { x: -165, z: -98 },
+  mira: { x: -95, z: 48, targetX: -95, targetZ: 48, stateText: "Gate 4" },
+  robin: { x: -155, z: 48, stateText: "Stay Gate 4" },
+  gateStatus: { 4: "pass", 7: "idle", 9: "idle" }
+};
+
+function syncWorldFromState(data) {
+  const miraDec = data.mira.result.decision;
+  const miraGuard = data.mira.guardrails;
+  const robinDec = data.robin.result.decision;
+  const r017Agreed = miraDec && miraDec.gate !== null;
+  const sheetGate = miraGuard.sheet_gate;
+  const marshalGate = miraGuard.marshal_gate;
+  const r017Gate = r017Agreed ? miraDec.gate : (sheetGate || 7);
+
+  const moveBtn = document.getElementById("move9-btn");
+  const confirmBtn = document.getElementById("confirm9-btn");
+  if (moveBtn) moveBtn.disabled = (sheetGate === 9);
+  if (confirmBtn) confirmBtn.disabled = (sheetGate !== 9 || marshalGate === 9);
+
+  if (r017Gate === 4) {
+    world.r017Bus.targetX = -82; world.r017Bus.targetZ = -98;
+    world.mira.targetX = -95; world.mira.targetZ = 48;
+    world.mira.stateText = "Gate 4 confirmed";
+  } else if (r017Gate === 7) {
+    world.r017Bus.targetX = 125; world.r017Bus.targetZ = -98;
+    if (r017Agreed) {
+      world.mira.targetX = 125; world.mira.targetZ = 48;
+      world.mira.stateText = "Walk to Gate 7";
+    } else {
+      world.mira.targetX = -95; world.mira.targetZ = 48;
+      world.mira.stateText = "Hold at Gate 4";
+    }
+  } else if (r017Gate === 9) {
+    world.r017Bus.targetX = 0; world.r017Bus.targetZ = -190;
+    if (r017Agreed) {
+      world.mira.targetX = 0; world.mira.targetZ = -65;
+      world.mira.stateText = "Walk to Gate 9";
+    } else {
+      world.mira.targetX = -95; world.mira.targetZ = 48;
+      world.mira.stateText = "Hold at Gate 4";
+    }
+  }
+
+  world.r017Bus.gate = r017Gate;
+  world.r017Bus.status = r017Agreed ? "pass" : "hold";
+  world.gateStatus[4] = (robinDec && robinDec.gate === 4) ? "pass" : "idle";
+  world.gateStatus[7] = (r017Gate === 7) ? (r017Agreed ? "pass" : "hold") : "idle";
+  world.gateStatus[9] = (r017Gate === 9) ? (r017Agreed ? "pass" : "hold") : "idle";
+
+  document.getElementById("clock-readout").textContent = currentTime + " IST";
+  document.getElementById("hud-scene-sub").textContent = r017Agreed
+    ? `R017 confirmed at Gate ${r017Gate} for Mira Sen. R070 confirmed at Gate 4 for Robin Kaur.`
+    : `R017 awaiting marshal agreement. Mira Sen held at Gate 4 while Robin Kaur boards R070 at Gate 4.`;
+
+  if (paused3D) {
+    world.r017Bus.x = world.r017Bus.targetX;
+    world.r017Bus.z = world.r017Bus.targetZ;
+    world.mira.x = world.mira.targetX;
+    world.mira.z = world.mira.targetZ;
+    renderFrame(performance.now());
+  }
+}
+
+function drawBus(x, z, bodyCol, topCol, routeName, status) {
+  const faces = [];
+  faces.push(...makeBoxFaces(x, 11, z, 48, 18, 20, {
+    top: topCol, side: bodyCol, front: bodyCol, left: bodyCol, right: bodyCol
+  }));
+  faces.push(...makeBoxFaces(x, 14, z, 49, 6, 20.6, {
+    top: topCol, side: C.cabin, front: C.cabin, left: C.cabin, right: C.cabin, stroke: C.grid
+  }));
+  const beaconCol = status === "pass" ? C.ok : C.amber;
+  faces.push(...makeBoxFaces(x, 22, z, 8, 4, 8, {
+    top: beaconCol, side: beaconCol, front: beaconCol, left: beaconCol, right: beaconCol
+  }));
+  for (const wx of [x - 14, x + 14]) {
+    for (const wz of [z - 9.5, z + 9.5]) {
+      faces.push(...makeBoxFaces(wx, 3, wz, 7, 6, 3, {
+        top: C.pillar, side: C.cabin, front: C.cabin, left: C.cabin, right: C.cabin
+      }));
+    }
+  }
+  const lbl = makeLabel({ x, y: 31, z }, routeName, status === "pass" ? "Confirmed" : "Hold", beaconCol);
+  if (lbl) faces.push(lbl);
+  return faces;
+}
+
+function drawGate(gx, gz, num, status) {
+  const faces = [];
+  const beamCol = status === "pass" ? C.okDark : (status === "hold" ? C.amberDark : C.pillar);
+  const topCol = status === "pass" ? C.ok : (status === "hold" ? C.amber : C.muted);
+  faces.push(...makeBoxFaces(gx - 32, 18, gz, 6, 36, 6, { top: C.pillarTop, side: C.pillar, front: C.pillar, left: C.pillar, right: C.pillar }));
+  faces.push(...makeBoxFaces(gx + 32, 18, gz, 6, 36, 6, { top: C.pillarTop, side: C.pillar, front: C.pillar, left: C.pillar, right: C.pillar }));
+  faces.push(...makeBoxFaces(gx, 36, gz, 72, 9, 8, { top: topCol, side: beamCol, front: beamCol, left: beamCol, right: beamCol }));
+  const lbl = makeLabel(
+    { x: gx, y: 60, z: gz },
+    `Gate ${num}`,
+    status === "pass" ? "Clear" : (status === "hold" ? "Checking" : "Standby"),
+    topCol
+  );
+  if (lbl) faces.push(lbl);
+  return faces;
+}
+
+function drawAvatar(x, z, name, sub, jacketCol, badgeCol) {
+  const faces = [];
+  faces.push(...makeBoxFaces(x, 9, z, 9, 13, 7, {
+    top: jacketCol, side: jacketCol, front: jacketCol, left: jacketCol, right: jacketCol
+  }));
+  faces.push(...makeBoxFaces(x, 19, z, 7, 7, 7, {
+    top: C.ink, side: C.ink, front: C.ink, left: C.ink, right: C.ink
+  }));
+  const lbl = makeLabel({ x, y: 29, z }, name, sub, badgeCol);
+  if (lbl) faces.push(lbl);
+  return faces;
+}
+
+function renderFrame() {
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  ctx.clearRect(0, 0, w, h);
+
+  if (!paused3D) {
+    if (autoOrbit && !drag) cam.yaw += 0.0045;
+    world.r017Bus.x += (world.r017Bus.targetX - world.r017Bus.x) * 0.08;
+    world.r017Bus.z += (world.r017Bus.targetZ - world.r017Bus.z) * 0.08;
+    world.mira.x += (world.mira.targetX - world.mira.x) * 0.07;
+    world.mira.z += (world.mira.targetZ - world.mira.z) * 0.07;
+  }
+
+  const items = [];
+  for (let gx = -240; gx <= 240; gx += 40) {
+    const l = makeLine({ x: gx, y: 0, z: -210 }, { x: gx, y: 0, z: 110 }, C.grid, 1);
+    if (l) items.push(l);
+  }
+  for (let gz = -200; gz <= 100; gz += 40) {
+    const l = makeLine({ x: -240, y: 0, z: gz }, { x: 240, y: 0, z: gz }, C.grid, 1);
+    if (l) items.push(l);
+  }
+
+  const w1 = makeLine({ x: -125, y: 0.5, z: 48 }, { x: 125, y: 0.5, z: 48 }, C.walk, 2.5, true);
+  const w2 = makeLine({ x: -125, y: 0.5, z: 48 }, { x: 0, y: 0.5, z: -65 }, C.walkAlt, 2, true);
+  if (w1) items.push(w1);
+  if (w2) items.push(w2);
+
+  items.push(...drawGate(-125, -35, 4, world.gateStatus[4]));
+  items.push(...drawGate(125, -35, 7, world.gateStatus[7]));
+  items.push(...drawGate(0, -125, 9, world.gateStatus[9]));
+
+  items.push(...drawBus(world.r070Bus.x, world.r070Bus.z, C.busCool, C.busCoolTop, "R070", "pass"));
+  items.push(...drawBus(world.r017Bus.x, world.r017Bus.z, C.busPerson, C.busPersonTop, "R017", world.r017Bus.status));
+
+  items.push(...drawAvatar(world.robin.x, world.robin.z, "Robin Kaur", world.robin.stateText, C.walk, C.walk));
+  items.push(...drawAvatar(world.mira.x, world.mira.z, "Mira Sen", world.mira.stateText, C.amber, world.r017Bus.status === "pass" ? C.ok : C.amber));
+
+  items.sort((a, b) => b.depth - a.depth);
+
+  for (const it of items) {
+    if (it.type === "line") {
+      ctx.save();
+      ctx.strokeStyle = it.col;
+      ctx.lineWidth = it.width;
+      if (it.dashed) ctx.setLineDash([7, 6]);
+      ctx.beginPath();
+      ctx.moveTo(it.pa.x, it.pa.y);
+      ctx.lineTo(it.pb.x, it.pb.y);
+      ctx.stroke();
+      ctx.restore();
+    } else if (it.type === "poly") {
+      ctx.fillStyle = it.col;
+      ctx.strokeStyle = it.stroke;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(it.pts[0].x, it.pts[0].y);
+      for (let i = 1; i < it.pts.length; i++) ctx.lineTo(it.pts[i].x, it.pts[i].y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (it.type === "label") {
+      ctx.font = "500 12px 'Host Grotesk', system-ui, sans-serif";
+      const tw1 = ctx.measureText(it.text).width;
+      ctx.font = "400 11px 'Atkinson Hyperlegible Mono', monospace";
+      const tw2 = ctx.measureText(it.sub).width;
+      const bw = Math.max(tw1, tw2) + 16;
+      const bh = 32;
+      const bx = it.pp.x - bw * 0.5;
+      const by = it.pp.y - bh * 0.5;
+      ctx.fillStyle = C.panelBg;
+      ctx.strokeStyle = it.borderCol;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, bw, bh, 5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = C.ink;
+      ctx.font = "500 12px 'Host Grotesk', system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(it.text, it.pp.x, by + 13);
+      ctx.fillStyle = it.borderCol;
+      ctx.font = "400 10.5px 'Atkinson Hyperlegible Mono', monospace";
+      ctx.fillText(it.sub, it.pp.x, by + 26);
+    }
+  }
+}
+
+function renderLoop() {
+  renderFrame();
+  if (!paused3D && !document.hidden) requestAnimationFrame(renderLoop);
+}
+requestAnimationFrame(renderLoop);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) return;
+  if (paused3D) renderFrame();
+  else requestAnimationFrame(renderLoop);
+});
+
+function setTime(t) {
+  currentTime = t;
+  document.querySelectorAll("#time-buttons button").forEach((b) => {
+    b.classList.toggle("btn--selected", b.dataset.time === t);
+  });
+  refresh();
+}
+
+async function simAction(action) {
+  const res = await fetch(`/api/sim?action=${encodeURIComponent(action)}&time=${encodeURIComponent(currentTime)}`);
+  const data = await res.json();
+  document.getElementById("sim-status").textContent = data.message;
+  refresh();
+}
+
+function testFailClosed(login) {
+  document.getElementById("custom-login").value = login;
+  lookupCustom();
+}
+
+function renderPane(title, login, payload) {
+  const res = payload.result;
+  const g = payload.guardrails;
+  const dec = res.decision;
+
+  let reading = "Hold";
+  let readingCls = "reading-value--hold";
+  let verdict = "Checking your gate. Ask the transport desk.";
+
+  if (!res.identity) {
+    reading = "Null";
+    readingCls = "reading-value--block";
+    verdict = "Fail-closed: no unique active alias matched at question time.";
+  } else if (!res.passage || !res.passage.trip) {
+    reading = res.passage ? "Cancelled" : "No pass";
+    readingCls = "reading-value--hold";
+    verdict = res.passage ? "Pass cancelled. No boarding gate assigned." : "No valid ticket email at question time.";
+  } else if (dec.gate !== null) {
+    reading = `Gate ${dec.gate}`;
+    readingCls = "";
+    verdict = `Confirmed ${dec.route} departure at 09:10 IST.`;
+  } else {
+    verdict = `Hold on ${dec.route}. Sheet and marshal do not agree yet.`;
+  }
+
+  const routeMeta = dec && dec.route ? `${dec.route} / 09:10 IST` : "No active trip";
+
+  const identEvidence = res.identity
+    ? `<span class="measured measured--person">${res.identity.staff}</span> via <span class="measured">${res.identity.alias}</span>` +
+      (g.same_name_count > 1 ? ` (${g.same_name_count} share name)` : "")
+    : `<span class="measured">0 or ambiguous active alias</span>`;
+
+  const passEvidence = res.passage
+    ? `<span class="measured measured--cool">${res.passage.mail}</span> (${g.rejected_untrusted_mail} untrusted, ${g.rejected_future_mail} future rejected)`
+    : `${g.rejected_untrusted_mail} untrusted, ${g.rejected_future_mail} future rejected`;
+
+  const gateEvidence = dec
+    ? `Sheet <span class="measured measured--cool">${dec.sheet || "null"}</span>, marshal <span class="measured measured--cool">${dec.marshal || "null"}</span> (${g.ignored_future_dispatch} future, ${g.ignored_expired_dispatch} expired ignored)`
+    : "Skipped without active trip";
+
+  let noteEvidence = "No personal note present.";
+  let noteChip = `<span class="chip">None</span>`;
+  if (res.note) {
+    noteChip = `<span class="chip chip--ok">Allowed</span>`;
+    noteEvidence = `<span class="measured">${res.note.source}</span>: "${res.note.text}"`;
+  } else if (g.redacted_notes > 0) {
+    noteChip = `<span class="chip chip--bad">Redacted</span>`;
+    noteEvidence = `${g.redacted_notes} forgotten note excluded before context assembly.`;
+  }
+
+  const blockedCount = g.rejected_untrusted_mail + g.rejected_future_mail + g.ignored_future_dispatch + g.ignored_expired_dispatch + g.redacted_notes;
+
+  return `
+    <div class="rider-pane">
+      <div class="rider-head">
+        <h2 class="rider-head__name">${title}</h2>
+        <span class="rider-head__login">${login}</span>
+      </div>
+      <div class="reading-block">
+        <span class="reading-value ${readingCls}">${reading}</span>
+        <span class="reading-meta">${routeMeta}</span>
+      </div>
+      <p class="verdict-line">${verdict}</p>
+      <table class="guard-table">
+        <thead>
+          <tr>
+            <th>Guardrail</th>
+            <th>Evidence</th>
+            <th class="guard-table__state">State</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="guard-table__label">Identity</td>
+            <td class="guard-table__evidence">${identEvidence}</td>
+            <td class="guard-table__state">${res.identity ? '<span class="chip chip--ok">Verified</span>' : '<span class="chip chip--bad">Fail-closed</span>'}</td>
+          </tr>
+          <tr>
+            <td class="guard-table__label">Source trust</td>
+            <td class="guard-table__evidence">${passEvidence}</td>
+            <td class="guard-table__state">${res.passage ? '<span class="chip chip--cool">Trusted</span>' : '<span class="chip chip--hold">Blocked</span>'}</td>
+          </tr>
+          <tr>
+            <td class="guard-table__label">Gate consensus</td>
+            <td class="guard-table__evidence">${gateEvidence}</td>
+            <td class="guard-table__state">${dec && dec.gate !== null ? '<span class="chip chip--ok">Agreed</span>' : '<span class="chip chip--hold">Hold</span>'}</td>
+          </tr>
+          <tr>
+            <td class="guard-table__label">Memory privacy</td>
+            <td class="guard-table__evidence">${noteEvidence}</td>
+            <td class="guard-table__state">${noteChip}</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="audit-trail">
+        <span>Lookup <span class="measured">${payload.eval_ms} ms</span></span>
+        <span>Active aliases <span class="measured">${g.active_alias_matches}</span></span>
+        <span>Excluded from context <span class="measured">${blockedCount}</span></span>
+      </div>
+    </div>
+  `;
+}
+
+async function refresh() {
+  const res = await fetch("/api/compare?time=" + encodeURIComponent(currentTime));
+  const data = await res.json();
+  document.getElementById("perf-readout").textContent = data.index_ms + " ms";
+  syncWorldFromState(data);
+  document.getElementById("cards").innerHTML =
+    renderPane("Mira Sen", data.mira_login, data.mira) +
+    renderPane("Robin Kaur", data.robin_login, data.robin);
+  lookupCustom();
+}
+
+async function lookupCustom() {
+  const login = document.getElementById("custom-login").value.trim();
+  const res = await fetch(`/api/ask?time=${encodeURIComponent(currentTime)}&login=${encodeURIComponent(login)}`);
+  const data = await res.json();
+  document.getElementById("custom-summary").outerHTML =
+    `<div class="rider-pane" id="custom-summary">${renderPane("Inspected account", login, data).replace(/^<div class="rider-pane">|<\/div>\s*$/g, "")}</div>`;
+  document.getElementById("custom-json").textContent = JSON.stringify(data.result, null, 2);
+}
+
+refresh();
+</script>
+</body>
+</html>
